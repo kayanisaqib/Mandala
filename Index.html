@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Infinity Flow Meditation</title>
+    <style>
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+        canvas { display: block; }
+        
+        #overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            background: radial-gradient(circle, #111 0%, #000 100%);
+            color: white; transition: opacity 2.5s cubic-bezier(0.4, 0, 0.2, 1); z-index: 100;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+
+        .hidden { opacity: 0; pointer-events: none; }
+
+        .start-trigger {
+            padding: 20px 50px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.3);
+            color: #fff;
+            border-radius: 100px;
+            font-size: 1.1rem;
+            letter-spacing: 3px;
+            cursor: pointer;
+            backdrop-filter: blur(15px);
+            transition: 0.5s;
+        }
+
+        .status { margin-top: 20px; font-size: 0.8rem; opacity: 0.5; letter-spacing: 1px; }
+    </style>
+</head>
+<body>
+
+    <div id="overlay">
+        <button class="start-trigger" onclick="beginMeditation()">DESCEND INTO PEACE</button>
+        <div class="status">10-MINUTE GUIDED FLOW</div>
+    </div>
+
+    <script type="importmap">
+        { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+
+        let scene, camera, renderer, points, material;
+        let startTime = 0;
+        const DURATION = 600000; // 10 Minutes in milliseconds
+
+        const vertexShader = `
+            uniform float uTime;
+            uniform float uFlowRate;
+            varying vec3 vColor;
+            
+            void main() {
+                float idx = position.x;
+                float ratio = idx / 180000.0;
+                
+                // Sacred Geometry Variables
+                float angle = ratio * 6.28318 * 450.0 + (uTime * (0.15 * uFlowRate));
+                float rBase = sqrt(ratio) * 45.0;
+                
+                // The "Liquid" Physics
+                float ripple = sin(rBase * 0.7 - uTime * (1.2 * uFlowRate)) * 2.5;
+                float harmonic = cos(angle * 6.0 + uTime) * 0.4;
+                float dist = rBase + ripple + harmonic;
+                
+                vec3 newPos = vec3(
+                    cos(angle) * dist, 
+                    sin(angle) * dist, 
+                    sin(dist * 0.4 + uTime * uFlowRate) * 4.0
+                );
+                
+                // Color harmonics that shift from vibrant to deep indigo over time
+                float hueShift = fract(rBase * 0.02 + uTime * 0.05);
+                vec3 vibrant = 0.5 + 0.5 * cos(6.28318 * (vec3(hueShift) + vec3(0.0, 0.33, 0.67)));
+                vec3 calm = vec3(0.1, 0.4, 0.8) * (1.0 - ratio);
+                vColor = mix(calm, vibrant, uFlowRate);
+                
+                vec4 mvPos = modelViewMatrix * vec4(newPos, 1.0);
+                gl_PointSize = (3.0 * (1.0 / -mvPos.z)) * 200.0;
+                gl_Position = projectionMatrix * mvPos;
+            }
+        `;
+
+        const fragmentShader = `
+            varying vec3 vColor;
+            void main() {
+                float d = distance(gl_PointCoord, vec2(0.5));
+                if (d > 0.5) discard;
+                gl_FragColor = vec4(vColor, (1.0 - d * 2.0) * 0.6);
+            }
+        `;
+
+        function init() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.z = 60;
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            const count = 180000; // Extreme density for 32K silk effect
+            const geometry = new THREE.BufferGeometry();
+            const indices = new Float32Array(count);
+            for(let i=0; i<count; i++) indices[i] = i;
+            geometry.setAttribute('position', new THREE.BufferAttribute(indices, 1));
+
+            material = new THREE.ShaderMaterial({
+                uniforms: { 
+                    uTime: { value: 0 },
+                    uFlowRate: { value: 1.0 } // 1.0 = normal, 0.1 = deep stillness
+                },
+                vertexShader,
+                fragmentShader,
+                transparent: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+
+            points = new THREE.Points(geometry, material);
+            scene.add(points);
+            animate();
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const now = performance.now();
+            const elapsed = now - startTime;
+            
+            // Calculate Flow Rate: Start at 1.0, decline to 0.2 over 10 mins
+            let flowControl = 1.0;
+            if (startTime > 0) {
+                flowControl = Math.max(0.2, 1.0 - (elapsed / DURATION));
+            }
+
+            material.uniforms.uTime.value = now / 1000;
+            material.uniforms.uFlowRate.value = flowControl;
+            
+            points.rotation.z += 0.0003 * flowControl;
+            renderer.render(scene, camera);
+        }
+
+        window.beginMeditation = () => {
+            const doc = document.documentElement;
+            if (doc.requestFullscreen) doc.requestFullscreen();
+            else if (doc.webkitRequestFullscreen) doc.webkitRequestFullscreen();
+            
+            document.getElementById('overlay').classList.add('hidden');
+            startTime = performance.now(); // Start the 10-minute countdown
+        };
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        init();
+    </script>
+</body>
+</html>
